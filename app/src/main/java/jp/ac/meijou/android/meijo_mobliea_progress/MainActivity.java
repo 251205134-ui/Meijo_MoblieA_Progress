@@ -4,30 +4,31 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import androidx.activity.EdgeToEdge;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.Fragment;
 
-import java.util.Optional;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 
-import jp.ac.meijou.android.meijo_mobliea_progress.databinding.ActivityMainBinding;
+import jp.ac.meijou.android.meijo_mobliea_progress.data.ProgressRepository;
+import jp.ac.meijou.android.meijo_mobliea_progress.ui.CategoryEditActivity;
+import jp.ac.meijou.android.meijo_mobliea_progress.ui.CategoryListFragment;
+import jp.ac.meijou.android.meijo_mobliea_progress.ui.HomeFragment;
+import jp.ac.meijou.android.meijo_mobliea_progress.ui.StatsFragment;
 
+/**
+ * アプリの土台。下部ナビゲーションで
+ * ホーム／カテゴリ一覧／記録 の3画面（Fragment）を切り替える。
+ */
 public class MainActivity extends AppCompatActivity {
-    private ActivityMainBinding binding;
-    private String yetList = "aaa,bbb,ccc";//終わってないものリスト
-    private String finishedList = "fin";//終わったものリスト
-    String text = "";//進捗状況を表示
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-
-        binding = ActivityMainBinding.inflate(getLayoutInflater());
-        setContentView(binding.getRoot());
+        setContentView(R.layout.activity_main);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -35,73 +36,30 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
-        binding.title1.setOnClickListener(view -> {
-            String title = binding.title1.getText().toString();
-            var intent = new Intent(this, MainActivity2.class);
-            intent.putExtra("title", title);
-            intent.putExtra("yet", yetList);
-            intent.putExtra("finished", finishedList);
-            getActivityResult.launch(intent);
+        new ProgressRepository(this).seedSampleDataIfEmpty();
+
+        BottomNavigationView bottomNav = findViewById(R.id.bottomNav);
+        bottomNav.setOnItemSelectedListener(item -> {
+            Fragment fragment;
+            int itemId = item.getItemId();
+            if (itemId == R.id.nav_categories) {
+                fragment = new CategoryListFragment();
+            } else if (itemId == R.id.nav_stats) {
+                fragment = new StatsFragment();
+            } else {
+                fragment = new HomeFragment();
+            }
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.fragmentContainer, fragment)
+                    .commit();
+            return true;
         });
 
+        if (savedInstanceState == null) {
+            bottomNav.setSelectedItemId(R.id.nav_home);
+        }
 
-
-        // 進捗追加画面に遷移.
-        binding.createNewCategory.setOnClickListener(view->{
-            var intent= new Intent(this, MainActivity4.class);
-            getCreateCategoryActivityResult.launch(intent);
-        });
+        findViewById(R.id.addCategoryFab).setOnClickListener(view ->
+                startActivity(new Intent(this, CategoryEditActivity.class)));
     }
-
-    private final ActivityResultLauncher<Intent> getActivityResult = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                switch (result.getResultCode()) {
-                    case RESULT_OK -> {
-                        Optional.ofNullable(result.getData())
-                                .map(data -> data.getStringExtra("finished"))
-                                .ifPresent(text -> finishedList = text);
-                        Optional.ofNullable(result.getData())
-                                .map(data -> data.getStringExtra("yet"))
-                                .ifPresent(text -> yetList = text);
-
-                        text = "";
-                        String[] yetItems = {}, finishedItems = {};
-
-                        if(finishedList.isEmpty()) {
-                            text += "0/";
-                        }else {
-                            finishedItems = finishedList.split(",");
-                            text += finishedItems.length + "/";
-                        }
-                        if(yetList.isEmpty()){
-                            text += finishedItems.length;
-                        }else{
-                            yetItems = yetList.split(",");
-                            text += (yetItems.length + finishedItems.length);
-                        }
-
-
-                        binding.progress1.setText(text);
-                    }
-                    default -> {
-
-                    }
-                }
-            }
-    );
-
-    private final ActivityResultLauncher<Intent> getCreateCategoryActivityResult = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                switch (result.getResultCode()) {
-                    case RESULT_OK -> {
-                        // ここに進捗カテゴリー追加のアクティビティから戻った場合の処理をかく.
-                    }
-                    default -> {
-
-                    }
-                }
-            }
-    );
 }

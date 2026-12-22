@@ -22,17 +22,11 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".MainActivity2"
-            android:exported="true"
-            android:windowSoftInputMode="adjustResize">
-
-        </activity>
-        <activity
-            android:name=".MainActivity3"
+            android:name=".ui.CategoryDetailActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".MainActivity4"
+            android:name=".ui.CategoryEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
     </application>
