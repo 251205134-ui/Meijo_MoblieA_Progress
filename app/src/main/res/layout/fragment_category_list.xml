@@ -40,6 +40,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="目標" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/filterArchived"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="アーカイブ" />
     </com.google.android.material.chip.ChipGroup>
 
     <androidx.recyclerview.widget.RecyclerView

@@ -1,5 +1,6 @@
 package jp.ac.meijou.android.meijo_mobliea_progress.ui;
 
+import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
@@ -18,9 +19,12 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Calendar;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -83,16 +87,24 @@ public class CategoryDetailActivity extends AppCompatActivity {
             intent.putExtra(CategoryEditActivity.EXTRA_CATEGORY_ID, categoryId);
             startActivity(intent);
         });
-        findViewById(R.id.archiveCategoryButton).setOnClickListener(v ->
-                new AlertDialog.Builder(this)
-                        .setTitle("アーカイブしますか？")
-                        .setMessage("一覧から隠れます。記録は消えません。")
-                        .setPositiveButton("アーカイブ", (dialog, which) -> {
-                            repository.archiveCategory(categoryId, true);
-                            finish();
-                        })
-                        .setNegativeButton("キャンセル", null)
-                        .show());
+        findViewById(R.id.archiveCategoryButton).setOnClickListener(v -> {
+            if (category != null && category.archivedAtMillis != null) {
+                repository.archiveCategory(categoryId, false);
+                Toast.makeText(this, "アーカイブから戻しました", Toast.LENGTH_SHORT).show();
+                refresh();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("アーカイブしますか？")
+                    .setMessage("一覧から隠れます。記録は消えません。"
+                            + "カテゴリ一覧の「アーカイブ」からいつでも戻せます。")
+                    .setPositiveButton("アーカイブ", (dialog, which) -> {
+                        repository.archiveCategory(categoryId, true);
+                        finish();
+                    })
+                    .setNegativeButton("キャンセル", null)
+                    .show();
+        });
         findViewById(R.id.deleteCategoryButton).setOnClickListener(v ->
                 new AlertDialog.Builder(this)
                         .setTitle("削除しますか？")
@@ -130,8 +142,18 @@ public class CategoryDetailActivity extends AppCompatActivity {
         progress.setProgress((int) Math.round(
                 UiFormat.categoryRate(repository, category, items) * 100));
 
+        MaterialButton archiveButton = findViewById(R.id.archiveCategoryButton);
+        archiveButton.setText(category.archivedAtMillis != null
+                ? "アーカイブから戻す" : "アーカイブ");
+        if (category.archivedAtMillis != null) {
+            subtitle.setText(subtitle.getText() + " ・ アーカイブ済み");
+        }
+
         List<ProgressItemAdapter.Row> rows = new ArrayList<>();
         for (ProgressItem item : items) {
+            rows.add(buildRow(item));
+        }
+        for (ProgressItem item : repository.getArchivedItems(categoryId)) {
             rows.add(buildRow(item));
         }
         adapter.setRows(rows);
@@ -141,6 +163,11 @@ public class CategoryDetailActivity extends AppCompatActivity {
     private ProgressItemAdapter.Row buildRow(ProgressItem item) {
         ProgressItemAdapter.Row row = new ProgressItemAdapter.Row();
         row.item = item;
+        if (item.archivedAtMillis != null) {
+            row.subtitle = "アーカイブ済み";
+            row.actionText = "戻す";
+            return row;
+        }
         LocalDate today = LocalDate.now();
         if (category.isHabit()) {
             row.subtitle = UiFormat.habitItemSubtitle(repository, category, item);
@@ -170,15 +197,19 @@ public class CategoryDetailActivity extends AppCompatActivity {
             row.subtitle = item.isCompleted()
                     ? "完了（" + UiFormat.formatDate(item.completedAtMillis) + "）"
                     : "未完了";
-            if (!item.memo.isEmpty()) {
-                row.subtitle += " ・ " + item.memo;
-            }
+            row.subtitle += UiFormat.itemMeta(item);
             row.actionText = item.isCompleted() ? "取り消す" : "完了にする";
         }
         return row;
     }
 
     private void onItemAction(ProgressItem item) {
+        if (item.archivedAtMillis != null) {
+            repository.archiveItem(item.id, false);
+            Toast.makeText(this, "アーカイブから戻しました", Toast.LENGTH_SHORT).show();
+            refresh();
+            return;
+        }
         LocalDate today = LocalDate.now();
         if (category.isHabit()) {
             if (repository.isHabitDoneOn(item.id, today)) {
@@ -234,13 +265,36 @@ public class CategoryDetailActivity extends AppCompatActivity {
     }
 
     private void showItemMenu(ProgressItem item) {
-        String[] actions = {"編集", "アーカイブ", "削除"};
+        boolean archived = item.archivedAtMillis != null;
+        boolean numeric = category.isGoal()
+                && category.measureType == MeasureType.NUMERIC;
+        List<String> actions = new ArrayList<>();
+        actions.add("編集");
+        if (numeric && !archived
+                && repository.getNumericCurrentValue(item.id) > 0) {
+            actions.add("直前の追加を取り消す");
+        }
+        actions.add(archived ? "アーカイブから戻す" : "アーカイブ");
+        actions.add("削除");
         new AlertDialog.Builder(this)
                 .setTitle(item.title)
-                .setItems(actions, (dialog, which) -> {
-                    if (which == 0) {
+                .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+                    String action = actions.get(which);
+                    if (action.equals("編集")) {
                         showItemEditDialog(item);
-                    } else if (which == 1) {
+                    } else if (action.equals("直前の追加を取り消す")) {
+                        Double undone = repository.undoLastGoalValue(item);
+                        if (undone != null) {
+                            Toast.makeText(this,
+                                    UiFormat.formatNumber(undone) + category.unit
+                                            + " の追加を取り消しました",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                        refresh();
+                    } else if (action.equals("アーカイブから戻す")) {
+                        repository.archiveItem(item.id, false);
+                        refresh();
+                    } else if (action.equals("アーカイブ")) {
                         repository.archiveItem(item.id, true);
                         refresh();
                     } else {
@@ -274,6 +328,39 @@ public class CategoryDetailActivity extends AppCompatActivity {
         }
         layout.addView(titleInput);
 
+        EditText memoInput = new EditText(this);
+        memoInput.setHint("メモ（任意）");
+        if (existing != null) {
+            memoInput.setText(existing.memo);
+        }
+        layout.addView(memoInput);
+
+        // 期限（任意）。ボタンで日付選択、長押しで解除。
+        final Long[] deadline = {existing != null ? existing.deadlineMillis : null};
+        MaterialButton deadlineButton = new MaterialButton(this);
+        Runnable updateDeadlineText = () -> deadlineButton.setText(deadline[0] == null
+                ? "期限を設定（任意）"
+                : "期限：" + UiFormat.formatDate(deadline[0]) + "（長押しで解除）");
+        updateDeadlineText.run();
+        deadlineButton.setOnClickListener(v -> {
+            Calendar calendar = Calendar.getInstance();
+            if (deadline[0] != null) {
+                calendar.setTimeInMillis(deadline[0]);
+            }
+            new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+                deadline[0] = LocalDate.of(year, month + 1, dayOfMonth)
+                        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+                updateDeadlineText.run();
+            }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH),
+                    calendar.get(Calendar.DAY_OF_MONTH)).show();
+        });
+        deadlineButton.setOnLongClickListener(v -> {
+            deadline[0] = null;
+            updateDeadlineText.run();
+            return true;
+        });
+        layout.addView(deadlineButton);
+
         EditText targetInput = null;
         if (numeric) {
             targetInput = new EditText(this);
@@ -301,6 +388,8 @@ public class CategoryDetailActivity extends AppCompatActivity {
                     ProgressItem item = existing != null ? existing : new ProgressItem();
                     item.progressId = categoryId;
                     item.title = title;
+                    item.memo = memoInput.getText().toString().trim();
+                    item.deadlineMillis = deadline[0];
                     if (numeric) {
                         try {
                             item.targetValue = Double.parseDouble(

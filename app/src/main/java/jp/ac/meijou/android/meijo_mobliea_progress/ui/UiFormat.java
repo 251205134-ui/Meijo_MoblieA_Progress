@@ -117,8 +117,18 @@ final class UiFormat {
         } else {
             sb.append(streak).append("回連続");
         }
+        sb.append(itemMeta(item));
+        return sb.toString();
+    }
+
+    /** アイテムの期限・メモの補足（なければ空文字）。 */
+    static String itemMeta(ProgressItem item) {
+        StringBuilder sb = new StringBuilder();
         if (item.deadlineMillis != null) {
             sb.append(" ・ 期限 ").append(formatDate(item.deadlineMillis));
+        }
+        if (item.memo != null && !item.memo.isEmpty()) {
+            sb.append(" ・ ").append(item.memo);
         }
         return sb.toString();
     }
@@ -132,7 +142,7 @@ final class UiFormat {
         if (item.isCompleted()) {
             text += " ・ 完了";
         }
-        return text;
+        return text + itemMeta(item);
     }
 
     static String formatDate(long millis) {

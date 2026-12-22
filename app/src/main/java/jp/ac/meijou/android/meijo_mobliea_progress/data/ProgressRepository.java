@@ -204,6 +204,21 @@ public class ProgressRepository {
         return result;
     }
 
+    /** カテゴリ内のアーカイブ済みアイテム一覧（復元用）。 */
+    public List<ProgressItem> getArchivedItems(long progressId) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        List<ProgressItem> result = new ArrayList<>();
+        try (Cursor cursor = db.rawQuery(
+                ITEM_SELECT + " WHERE i.progress_id = ? AND i.archived_at IS NOT NULL"
+                        + " ORDER BY i.sort_order, i.id",
+                new String[]{String.valueOf(progressId)})) {
+            while (cursor.moveToNext()) {
+                result.add(readItem(cursor));
+            }
+        }
+        return result;
+    }
+
     public ProgressItem getItem(long id) {
         SQLiteDatabase db = helper.getReadableDatabase();
         try (Cursor cursor = db.rawQuery(ITEM_SELECT + " WHERE i.id = ?",
@@ -415,6 +430,49 @@ public class ProgressRepository {
             }
             db.setTransactionSuccessful();
             return exp;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /**
+     * 数値型GOALアイテムの直前の加算を取り消す（誤入力の訂正用）。
+     * 取り消した量を返す。加算ログがなければ null。
+     * 取り消しで目標を下回ったら、完了扱いと完了ログも戻す（経験値も戻る）。
+     * カテゴリ全達成ボーナスは一度きりの仕様どおり戻さない。
+     */
+    public Double undoLastGoalValue(ProgressItem item) {
+        SQLiteDatabase db = helper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long logId = -1;
+            double amount = 0.0;
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT id, amount FROM activity_logs"
+                            + " WHERE item_id = ? AND log_type = ?"
+                            + " ORDER BY occurred_at DESC, id DESC LIMIT 1",
+                    new String[]{String.valueOf(item.id), LogType.VALUE_ADDED.name()})) {
+                if (cursor.moveToFirst()) {
+                    logId = cursor.getLong(0);
+                    amount = cursor.getDouble(1);
+                }
+            }
+            if (logId < 0) {
+                return null;
+            }
+            db.delete("activity_logs", "id = ?", new String[]{String.valueOf(logId)});
+            if (item.isCompleted() && item.targetValue != null
+                    && getNumericCurrentValue(item.id) < item.targetValue) {
+                ContentValues values = new ContentValues();
+                values.putNull("completed_at");
+                db.update("goal_items", values, "id = ?",
+                        new String[]{String.valueOf(item.id)});
+                db.delete("activity_logs", "item_id = ? AND log_type = ?",
+                        new String[]{String.valueOf(item.id),
+                                LogType.ITEM_COMPLETED.name()});
+            }
+            db.setTransactionSuccessful();
+            return amount;
         } finally {
             db.endTransaction();
         }

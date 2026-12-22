@@ -31,6 +31,7 @@ public class CategoryListFragment extends Fragment {
     private CategoryAdapter adapter;
     private TextView emptyText;
     private ProgressKind filter;
+    private boolean showArchived;
 
     @Nullable
     @Override
@@ -56,6 +57,7 @@ public class CategoryListFragment extends Fragment {
 
         ChipGroup chips = view.findViewById(R.id.filterChips);
         chips.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            showArchived = checkedIds.contains(R.id.filterArchived);
             if (checkedIds.contains(R.id.filterHabit)) {
                 filter = ProgressKind.HABIT;
             } else if (checkedIds.contains(R.id.filterGoal)) {
@@ -75,7 +77,10 @@ public class CategoryListFragment extends Fragment {
 
     private void refresh() {
         List<CategoryAdapter.Row> rows = new ArrayList<>();
-        for (ProgressCategory category : repository.getCategories(false)) {
+        for (ProgressCategory category : repository.getCategories(showArchived)) {
+            if (showArchived && category.archivedAtMillis == null) {
+                continue;
+            }
             if (filter != null && category.kind != filter) {
                 continue;
             }
@@ -89,6 +94,9 @@ public class CategoryListFragment extends Fragment {
             rows.add(row);
         }
         adapter.setRows(rows);
+        emptyText.setText(showArchived
+                ? "アーカイブ済みのカテゴリはありません。"
+                : "カテゴリがありません。右下の＋から追加できます。");
         emptyText.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
     }
 }
